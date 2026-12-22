@@ -190,8 +190,9 @@ class SettingsScreen extends ConsumerWidget {
           Text(
             '時間帯の外は本体の「画面消灯」の設定に従って消え、開始時刻に自動で点灯します'
             '（本体の画面ロックは「なし」にしてください）。'
+            '時間帯の外に電源ボタンで点けたときは、もう一度電源ボタンで消すか次の開始時刻まで点いたままです。'
             '開始が終了より遅いときは翌日まで続きます。祝日は曜日どおりです。'
-            '　現在: ${ref.watch(keepAwakeControllerProvider) ? '常時点灯中' : '本体の設定に従う'}',
+            '　現在: ${ref.watch(keepAwakeControllerProvider).label}',
             style: const TextStyle(fontSize: 12, color: Colors.white54),
           ),
           for (final (label, day, apply) in [

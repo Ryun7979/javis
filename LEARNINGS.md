@@ -296,6 +296,11 @@
   `dumpsys power | grep mWakefulness`がAsleep→Awakeになるかで機械的に判定できる。** 予約の中身は`dumpsys alarm | grep wall_jarvis`
   （origWhenがUTC表示なので、JST換算で確認する）。終わったら`settings put global auto_time 1`と`adb unroot`で戻す。
   エミュレータは`mScreenOffTimeoutSetting`が実質無限なので、消灯側（タイムアウトで消える）は実機でしか確かめられない。
+- **手動点灯（2026-12-22、ユーザー承認）**：時間帯の外でアプリが表示されたら（`AppLifecycleListener.onResume`、起動時に表示中の場合も）、
+  手動で点けたとみなして次の開始時刻まで常時点灯にする（`ManualKeepAwake`）。電源ボタンで消すと`onHide`で解除する。
+  状態は`KeepAwakeStatus`（常時点灯中／手動で点灯中／本体の設定に従う）。アプリ内の「消す」ボタンはデバイス管理アプリの有効化が要るので作っていない。
+  確認は`input keyevent KEYCODE_POWER`で消灯・点灯を切り替え、`dumpsys window windows | grep -c KEEP_SCREEN_ON`が1→0→1になることで行った。
+- **既定の時間帯は平日18:00〜翌6:00、土日16:00〜翌8:00に変更した（ユーザー指定）。** 保存済みの設定がある端末では、保存された値が優先される。
 - **確認は`adb shell dumpsys window windows | grep -c KEEP_SCREEN_ON`（0/1）で機械的にできる。** 端末時刻を飛ばすと、飛ばす前に予約した毎分タイマーが
   :00からずれて発火するため、切り替わりが最大1分遅れて見える（通常運用では起きない）。
 

@@ -72,11 +72,25 @@ class KeepAwakeDay {
   static const defaultStartMinute = 7 * 60;
   static const defaultEndMinute = 23 * 60;
 
-  /// 機能追加前と同じ動き（終日点灯）。
+  /// 終日点灯（機能追加前と同じ動き）。
   static const allDayDefault = KeepAwakeDay(
     mode: KeepAwakeMode.allDay,
     startMinute: defaultStartMinute,
     endMinute: defaultEndMinute,
+  );
+
+  /// 平日の既定（18:00〜翌6:00）。2026-12-22にユーザー指定。
+  static const weekdayDefault = KeepAwakeDay(
+    mode: KeepAwakeMode.range,
+    startMinute: 18 * 60,
+    endMinute: 6 * 60,
+  );
+
+  /// 土曜・日曜の既定（16:00〜翌8:00）。2026-12-22にユーザー指定。
+  static const weekendDefault = KeepAwakeDay(
+    mode: KeepAwakeMode.range,
+    startMinute: 16 * 60,
+    endMinute: 8 * 60,
   );
 }
 
@@ -91,11 +105,12 @@ class KeepAwakeSchedule {
   final KeepAwakeDay saturday;
   final KeepAwakeDay sunday;
 
-  /// 既存の端末でも今までどおり動くよう、既定は全曜日とも終日点灯。
+  /// 既定は平日18:00〜翌6:00、土日16:00〜翌8:00（2026-12-22にユーザー指定で終日点灯から変更）。
+  /// 設定画面で変更でき、保存済みの設定がある端末ではその値が優先される。
   static const defaults = KeepAwakeSchedule(
-    weekday: KeepAwakeDay.allDayDefault,
-    saturday: KeepAwakeDay.allDayDefault,
-    sunday: KeepAwakeDay.allDayDefault,
+    weekday: KeepAwakeDay.weekdayDefault,
+    saturday: KeepAwakeDay.weekendDefault,
+    sunday: KeepAwakeDay.weekendDefault,
   );
 
   KeepAwakeDay forDate(DateTime date) => switch (date.weekday) {
@@ -144,13 +159,45 @@ class KeepAwakeSchedule {
       };
 
   factory KeepAwakeSchedule.fromJson(Map<String, dynamic> json) {
-    KeepAwakeDay day(String key) => json[key] is Map<String, dynamic>
-        ? KeepAwakeDay.fromJson(json[key] as Map<String, dynamic>)
-        : KeepAwakeDay.allDayDefault;
+    KeepAwakeDay day(String key, KeepAwakeDay fallback) =>
+        json[key] is Map<String, dynamic>
+            ? KeepAwakeDay.fromJson(json[key] as Map<String, dynamic>)
+            : fallback;
     return KeepAwakeSchedule(
-      weekday: day('weekday'),
-      saturday: day('saturday'),
-      sunday: day('sunday'),
+      weekday: day('weekday', defaults.weekday),
+      saturday: day('saturday', defaults.saturday),
+      sunday: day('sunday', defaults.sunday),
     );
   }
+}
+
+/// 常時点灯の状態。設定画面の「現在:」の表示にも使う。
+enum KeepAwakeStatus {
+  scheduled('常時点灯中'),
+  manual('手動で点灯中'),
+  off('本体の設定に従う');
+
+  const KeepAwakeStatus(this.label);
+  final String label;
+
+  bool get keepsScreenOn => this != KeepAwakeStatus.off;
+}
+
+/// 時間帯の外で手動で点けた画面を、手動で消す（電源ボタン）か次の開始時刻まで点けておく状態
+/// （2026-12-22にユーザー承認）。開始時刻からは通常の時間帯の制御が引き継ぐ。
+class ManualKeepAwake {
+  const ManualKeepAwake({required this.since, required this.until});
+
+  /// [now] に手動で点けたとき。開始時刻が1週間先までなければ（全曜日「なし」等）手動で消すまで続ける。
+  factory ManualKeepAwake.start(KeepAwakeSchedule schedule, DateTime now) =>
+      ManualKeepAwake(since: now, until: schedule.nextStart(now));
+
+  final DateTime since;
+
+  /// この時刻で手動の状態を解除する。null なら手動で消すまで続ける。
+  final DateTime? until;
+
+  /// [now] にまだ有効か。時計が点けた時刻より前に巻き戻ったときも解除する。
+  bool isValidAt(DateTime now) =>
+      !now.isBefore(since) && (until == null || now.isBefore(until!));
 }

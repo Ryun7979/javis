@@ -89,13 +89,35 @@ void main() {
     expect(restored.sunday.mode, KeepAwakeMode.off);
   });
 
-  test('常時点灯の時間帯を含まない古い保存データは全曜日とも終日点灯で復元する', () {
+  test('常時点灯の時間帯を含まない保存データは既定（平日18〜翌6時、土日16〜翌8時）で復元する', () {
     final json = AppSettings.defaults().toJson()..remove('keepAwakeSchedule');
     final restored = AppSettings.fromJson(json).keepAwakeSchedule;
-    for (final day in [restored.weekday, restored.saturday, restored.sunday]) {
-      expect(day.mode, KeepAwakeMode.allDay);
+    expect(restored.weekday.mode, KeepAwakeMode.range);
+    expect(restored.weekday.startMinute, 18 * 60);
+    expect(restored.weekday.endMinute, 6 * 60);
+    for (final day in [restored.saturday, restored.sunday]) {
+      expect(day.mode, KeepAwakeMode.range);
+      expect(day.startMinute, 16 * 60);
+      expect(day.endMinute, 8 * 60);
     }
-    expect(restored.isActive(DateTime(2026, 9, 28, 3, 0)), isTrue);
+  });
+
+  test('既定の時間帯どおりに点灯・解除する', () {
+    const s = KeepAwakeSchedule.defaults;
+    // 平日（月曜9/28）: 18:00〜翌6:00
+    expect(s.isActive(DateTime(2026, 9, 28, 17, 59)), isFalse);
+    expect(s.isActive(DateTime(2026, 9, 28, 18, 0)), isTrue);
+    expect(s.isActive(DateTime(2026, 9, 29, 5, 59)), isTrue);
+    expect(s.isActive(DateTime(2026, 9, 29, 6, 0)), isFalse);
+    // 金曜夜は平日の設定で翌（土曜）6:00まで、土曜は16:00から翌（日曜）8:00まで
+    expect(s.isActive(DateTime(2026, 10, 3, 5, 59)), isTrue);
+    expect(s.isActive(DateTime(2026, 10, 3, 6, 0)), isFalse);
+    expect(s.isActive(DateTime(2026, 10, 3, 16, 0)), isTrue);
+    expect(s.isActive(DateTime(2026, 10, 4, 7, 59)), isTrue);
+    expect(s.isActive(DateTime(2026, 10, 4, 8, 0)), isFalse);
+    // 日曜夜は日曜の設定で翌（月曜）8:00まで
+    expect(s.isActive(DateTime(2026, 10, 5, 7, 59)), isTrue);
+    expect(s.isActive(DateTime(2026, 10, 5, 8, 0)), isFalse);
   });
 
   group('次の点灯開始時刻（nextStart）', () {
@@ -132,13 +154,46 @@ void main() {
     });
 
     test('全曜日とも終日点灯なら始まりがないのでnull', () {
-      expect(KeepAwakeSchedule.defaults.nextStart(DateTime(2026, 9, 28, 3, 0)),
-          isNull);
+      const allDay = KeepAwakeSchedule(
+        weekday: KeepAwakeDay.allDayDefault,
+        saturday: KeepAwakeDay.allDayDefault,
+        sunday: KeepAwakeDay.allDayDefault,
+      );
+      expect(allDay.nextStart(DateTime(2026, 9, 28, 3, 0)), isNull);
     });
   });
 
   test('JST固定の壁時計値は端末のタイムゾーンによらず同じ絶対時刻に戻る', () {
     expect(appWallClockToEpochMillis(DateTime(2026, 9, 28, 7, 0), true),
         DateTime.utc(2026, 9, 27, 22, 0).millisecondsSinceEpoch);
+  });
+
+  group('手動で点けた画面（ManualKeepAwake）', () {
+    const schedule = KeepAwakeSchedule.defaults;
+
+    test('時間帯の外で点けると次の開始時刻まで続き、開始時刻で解除する', () {
+      // 月曜9/28の10:00に点けた → 同日18:00の開始まで
+      final m = ManualKeepAwake.start(schedule, DateTime(2026, 9, 28, 10, 0));
+      expect(m.until, DateTime(2026, 9, 28, 18, 0));
+      expect(m.isValidAt(DateTime(2026, 9, 28, 17, 59)), isTrue);
+      expect(m.isValidAt(DateTime(2026, 9, 28, 18, 0)), isFalse);
+    });
+
+    test('土曜の朝に点けると土曜の開始（16:00）まで続く', () {
+      final m = ManualKeepAwake.start(schedule, DateTime(2026, 10, 3, 9, 0));
+      expect(m.until, DateTime(2026, 10, 3, 16, 0));
+    });
+
+    test('時計が点けた時刻より前に巻き戻ったら解除する', () {
+      final m = ManualKeepAwake.start(schedule, DateTime(2026, 9, 28, 10, 0));
+      expect(m.isValidAt(DateTime(2026, 9, 28, 9, 59)), isFalse);
+    });
+
+    test('開始時刻がない設定（全曜日「なし」）なら手動で消すまで続く', () {
+      const none = KeepAwakeSchedule(weekday: off, saturday: off, sunday: off);
+      final m = ManualKeepAwake.start(none, DateTime(2026, 9, 28, 10, 0));
+      expect(m.until, isNull);
+      expect(m.isValidAt(DateTime(2026, 12, 31, 0, 0)), isTrue);
+    });
   });
 }
