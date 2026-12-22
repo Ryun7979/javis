@@ -112,6 +112,20 @@ class KeepAwakeSchedule {
         forDate(yesterday).coversNextDay(minute);
   }
 
+  /// [now] より後で、最初に常時点灯が始まる時刻（分単位の壁時計値）。消えた画面をこの時刻に
+  /// 点け直すために使う。1週間先まで探して始まりがなければ（全曜日とも終日・なし等）null。
+  DateTime? nextStart(DateTime now) {
+    var t = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    var prevActive = isActive(t);
+    for (var i = 0; i < 8 * 24 * 60; i++) {
+      t = DateTime(t.year, t.month, t.day, t.hour, t.minute + 1);
+      final active = isActive(t);
+      if (active && !prevActive) return t;
+      prevActive = active;
+    }
+    return null;
+  }
+
   KeepAwakeSchedule copyWith({
     KeepAwakeDay? weekday,
     KeepAwakeDay? saturday,

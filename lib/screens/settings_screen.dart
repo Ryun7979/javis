@@ -188,7 +188,8 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 24),
           Text('画面の常時点灯', style: Theme.of(context).textTheme.titleMedium),
           Text(
-            '時間帯の外は本体の「画面消灯」の設定に従って消えます（開始時刻に自動では点灯しません）。'
+            '時間帯の外は本体の「画面消灯」の設定に従って消え、開始時刻に自動で点灯します'
+            '（本体の画面ロックは「なし」にしてください）。'
             '開始が終了より遅いときは翌日まで続きます。祝日は曜日どおりです。'
             '　現在: ${ref.watch(keepAwakeControllerProvider) ? '常時点灯中' : '本体の設定に従う'}',
             style: const TextStyle(fontSize: 12, color: Colors.white54),

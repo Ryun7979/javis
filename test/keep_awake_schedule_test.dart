@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wall_jarvis/models/app_settings.dart';
+import 'package:wall_jarvis/util/app_clock.dart';
 import 'package:wall_jarvis/util/keep_awake_schedule.dart';
 
 KeepAwakeDay range(int startHour, int endHour) => KeepAwakeDay(
@@ -95,5 +96,49 @@ void main() {
       expect(day.mode, KeepAwakeMode.allDay);
     }
     expect(restored.isActive(DateTime(2026, 9, 28, 3, 0)), isTrue);
+  });
+
+  group('次の点灯開始時刻（nextStart）', () {
+    final schedule = KeepAwakeSchedule(
+      weekday: range(7, 23),
+      saturday: range(9, 22),
+      sunday: off,
+    );
+
+    test('消灯中は同じ日の開始時刻を返す', () {
+      expect(schedule.nextStart(DateTime(2026, 9, 28, 3, 0)),
+          DateTime(2026, 9, 28, 7, 0));
+    });
+
+    test('点灯中・開始時刻ちょうどのときは次の開始時刻を返す', () {
+      expect(schedule.nextStart(DateTime(2026, 9, 28, 7, 0)),
+          DateTime(2026, 9, 29, 7, 0));
+      expect(schedule.nextStart(DateTime(2026, 9, 28, 12, 30, 45)),
+          DateTime(2026, 9, 29, 7, 0));
+    });
+
+    test('「なし」の日を飛ばす（金曜夜→土曜9時、土曜夜→月曜7時）', () {
+      expect(schedule.nextStart(DateTime(2026, 10, 2, 23, 30)),
+          DateTime(2026, 10, 3, 9, 0));
+      expect(schedule.nextStart(DateTime(2026, 10, 3, 22, 0)),
+          DateTime(2026, 10, 5, 7, 0));
+    });
+
+    test('日をまたぐ時間帯でも開始時刻を返す', () {
+      final s = KeepAwakeSchedule(
+          weekday: range(19, 2), saturday: range(19, 2), sunday: range(19, 2));
+      expect(s.nextStart(DateTime(2026, 9, 29, 1, 0)),
+          DateTime(2026, 9, 29, 19, 0));
+    });
+
+    test('全曜日とも終日点灯なら始まりがないのでnull', () {
+      expect(KeepAwakeSchedule.defaults.nextStart(DateTime(2026, 9, 28, 3, 0)),
+          isNull);
+    });
+  });
+
+  test('JST固定の壁時計値は端末のタイムゾーンによらず同じ絶対時刻に戻る', () {
+    expect(appWallClockToEpochMillis(DateTime(2026, 9, 28, 7, 0), true),
+        DateTime.utc(2026, 9, 27, 22, 0).millisecondsSinceEpoch);
   });
 }

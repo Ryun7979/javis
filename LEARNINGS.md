@@ -83,6 +83,10 @@
 
 - 【重大】`winget install`（MSI）は非対話セッションでUACの昇格待ちになり無期限に止まる。ポータブルZIP配布を使う
   （詳細は `docs/2026-10-04-開発環境の構築記録.md`）。
+- **`python`はMicrosoft Storeへ誘導するだけの仮のプログラム（WindowsApps）で、スクリプトは何も実行されずに終わる。** 2026-12-22、Python 3.15.3を
+  ユーザー単位で入れた（`%LOCALAPPDATA%\Programs\Python\Python315`、`py`ランチャー付き）。Claudeアプリのシェルから実行すると、`%LOCALAPPDATA%`が
+  アプリ専用の場所に振り替えられてMSIが0x80070003で失敗した。**Terminalパネル（`run_in_terminal`）で
+  `/quiet InstallAllUsers=0 PrependPath=1`を実行すると成功する。** 新しいシェルでなければPATHは反映されない。
 
 ## Domain Knowledge 業務・仕事の事実
 <!-- 調べて確定した仕様・振る舞い・制約。次回は調べ直さず前提にできるもの -->
@@ -282,7 +286,16 @@
 
 - **常時点灯は起動時の固定をやめ、`KeepAwakeController`が毎分0秒に`AppSettings.keepAwakeSchedule`（平日・土・日で個別、終日/時間指定/なし）を
   判定して`WakelockPlus.toggle`する**（判定は`lib/util/keep_awake_schedule.dart`）。時間帯の外は本体の画面消灯設定に従う。開始が終了より遅いと翌日まで続き、
-  はみ出し分も開始日の設定に従う。祝日は曜日どおり、開始時刻に画面を自動でつけ直すことはしない（どちらもユーザー承認済み）。既定は全曜日終日（従来どおり）。
+  はみ出し分も開始日の設定に従う。祝日は曜日どおり（ユーザー承認済み）。既定は全曜日終日（従来どおり）。
+- 【方針変更 2026-12-22】**開始時刻に消えた画面を自動で点け直すようにした。** `KeepAwakeSchedule.nextStart()`で次の開始時刻を求め、
+  MethodChannel `wall_jarvis/screen_wake`でネイティブの`ScreenWake.kt`へ渡し、`AlarmManager.setAlarmClock`（Doze中も時刻ぴったり）で予約する。
+  鳴ったら`SCREEN_BRIGHT_WAKE_LOCK|ACQUIRE_CAUSES_WAKEUP`（非推奨だがAndroid 36エミュレータで点灯を確認）を10秒かけ、`MainActivity`の
+  `setShowWhenLocked(true)`でスワイプ式ロックの上に表示する。PIN等のセキュアなロックは解除できないので、本体の画面ロックは「なし」が前提。
+  電源OFFからの時刻起動はアプリでは不可（OEM設定かスマートプラグ＋充電時自動起動が要る）なので採らなかった。
+- **アラーム点灯の確認は`adb root`→`adb shell "date -u MMDDhhmmYYYY.ss"`で開始1分前に時計を進め、`input keyevent KEYCODE_SLEEP`で消して
+  `dumpsys power | grep mWakefulness`がAsleep→Awakeになるかで機械的に判定できる。** 予約の中身は`dumpsys alarm | grep wall_jarvis`
+  （origWhenがUTC表示なので、JST換算で確認する）。終わったら`settings put global auto_time 1`と`adb unroot`で戻す。
+  エミュレータは`mScreenOffTimeoutSetting`が実質無限なので、消灯側（タイムアウトで消える）は実機でしか確かめられない。
 - **確認は`adb shell dumpsys window windows | grep -c KEEP_SCREEN_ON`（0/1）で機械的にできる。** 端末時刻を飛ばすと、飛ばす前に予約した毎分タイマーが
   :00からずれて発火するため、切り替わりが最大1分遅れて見える（通常運用では起きない）。
 

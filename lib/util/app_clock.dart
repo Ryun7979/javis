@@ -20,6 +20,21 @@ DateTime appLocalize(DateTime instant, bool useFixedJst) {
   return useFixedJst ? _asJstWallClock(utc) : utc.toLocal();
 }
 
+/// [appNow] と同じ扱いの壁時計値 [wallClock] を、絶対時刻（エポックからのミリ秒）に戻す。
+/// AlarmManagerなど端末側に時刻を渡すときに使う。
+int appWallClockToEpochMillis(DateTime wallClock, bool useFixedJst) {
+  if (!useFixedJst) return wallClock.millisecondsSinceEpoch;
+  return DateTime.utc(
+    wallClock.year,
+    wallClock.month,
+    wallClock.day,
+    wallClock.hour,
+    wallClock.minute,
+    wallClock.second,
+    wallClock.millisecond,
+  ).subtract(_jstOffset).millisecondsSinceEpoch;
+}
+
 DateTime _asJstWallClock(DateTime utc) {
   final jst = utc.add(_jstOffset);
   return DateTime(
